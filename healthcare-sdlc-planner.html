@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Healthcare SDLC Skills Planner</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50:'#eff6ff', 100:'#dbeafe', 500:'#3b82f6', 600:'#2563eb', 700:'#1d4ed8', 900:'#1e3a8a' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Segoe UI', system-ui, sans-serif; }
+    .sidebar-link { transition: all 0.15s ease; }
+    .sidebar-link:hover { background: #1e40af; }
+    .sidebar-link.active { background: #2563eb; }
+    .card { box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06); }
+    .progress-bar { transition: width 0.4s ease; }
+    .badge { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.03em; }
+    .skill-chip { transition: all 0.12s; }
+    .skill-chip:hover { transform: translateY(-1px); }
+    .modal-overlay { backdrop-filter: blur(2px); }
+    input:focus, textarea:focus, select:focus { outline: none; box-shadow: 0 0 0 3px rgba(59,130,246,0.3); }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useMemo } = React;
+
+// ─── Constants ───────────────────────────────────────────────────────────────
+
+const SDLC_PHASES = [
+  { id: 'planning',      label: 'Planning',            color: 'bg-purple-100 text-purple-800',  dot: 'bg-purple-500' },
+  { id: 'requirements',  label: 'Requirements',         color: 'bg-blue-100 text-blue-800',      dot: 'bg-blue-500' },
+  { id: 'design',        label: 'Architecture & Design',color: 'bg-cyan-100 text-cyan-800',      dot: 'bg-cyan-500' },
+  { id: 'development',   label: 'Development',          color: 'bg-green-100 text-green-800',    dot: 'bg-green-500' },
+  { id: 'testing',       label: 'Testing & QA',         color: 'bg-yellow-100 text-yellow-800',  dot: 'bg-yellow-500' },
+  { id: 'deployment',    label: 'Deployment',           color: 'bg-orange-100 text-orange-800',  dot: 'bg-orange-500' },
+  { id: 'maintenance',   label: 'Maintenance & Support',color: 'bg-red-100 text-red-800',        dot: 'bg-red-500' },
+];
+
+const HC_DOMAINS = [
+  'EHR / EMR Systems', 'Telehealth', 'Medical Devices & IoT',
+  'Health Data & Analytics', 'Patient Portals', 'Clinical Decision Support',
+  'Revenue Cycle Management', 'Pharmacy Systems', 'Radiology / PACS',
+  'Laboratory Information Systems', 'General Healthcare IT',
+];
+
+const PROFICIENCY_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert'];
+
+const DEFAULT_SKILLS = [
+  // Planning
+  { id:'s1',  phase:'planning',     name:'HIPAA Compliance Planning',        domain:'General Healthcare IT',      desc:'Identify PHI touch points, define compliance scope, and map regulatory requirements into project charter.',       proficiency:'Advanced' },
+  { id:'s2',  phase:'planning',     name:'Healthcare Project Estimation',    domain:'General Healthcare IT',      desc:'Estimate effort accounting for regulatory validation overhead, clinical workflow disruption windows, and go-live freeze periods.', proficiency:'Intermediate' },
+  { id:'s3',  phase:'planning',     name:'Stakeholder Mapping (Clinical)',   domain:'General Healthcare IT',      desc:'Identify and engage clinical champions, CMIOs, CNOs, compliance officers, and end-user clinical staff.',          proficiency:'Intermediate' },
+  { id:'s4',  phase:'planning',     name:'FDA 21 CFR Part 11 Scoping',       domain:'Medical Devices & IoT',      desc:'Determine whether software qualifies as a medical device and scope FDA submission / 510(k) requirements.',         proficiency:'Advanced' },
+  // Requirements
+  { id:'s5',  phase:'requirements', name:'Clinical Workflow Analysis',       domain:'EHR / EMR Systems',          desc:'Shadow clinical staff, map As-Is workflows, and translate to software requirements without disrupting care delivery.', proficiency:'Advanced' },
+  { id:'s6',  phase:'requirements', name:'HL7 FHIR R4 Profiling',            domain:'EHR / EMR Systems',          desc:'Define FHIR profiles, extensions, and implementation guides for interoperability requirements.',                  proficiency:'Advanced' },
+  { id:'s7',  phase:'requirements', name:'ICD-10 / CPT Coding Knowledge',    domain:'Revenue Cycle Management',   desc:'Understand medical coding standards to correctly model billing workflows and claims processing.',                 proficiency:'Intermediate' },
+  { id:'s8',  phase:'requirements', name:'Patient Privacy Requirements',     domain:'General Healthcare IT',      desc:'Translate HIPAA Privacy Rule into data access controls, consent management, and audit requirements.',             proficiency:'Advanced' },
+  { id:'s9',  phase:'requirements', name:'Telehealth Regulatory Requirements',domain:'Telehealth',                desc:'Map state licensure, prescribing rules, and telehealth reimbursement requirements into functional specs.',       proficiency:'Intermediate' },
+  // Design
+  { id:'s10', phase:'design',       name:'Healthcare Data Modeling',         domain:'Health Data & Analytics',    desc:'Design FHIR-aligned or HL7 v2 data models, normalise clinical terminologies (SNOMED CT, LOINC, RxNorm).',        proficiency:'Advanced' },
+  { id:'s11', phase:'design',       name:'Zero-Trust Security Architecture', domain:'General Healthcare IT',      desc:'Design mTLS service mesh, attribute-based access control, and PHI encryption at rest and in transit.',           proficiency:'Expert' },
+  { id:'s12', phase:'design',       name:'Clinical UX / Usability Design',   domain:'EHR / EMR Systems',          desc:'Apply HCI principles for clinical settings: high-cognitive-load environments, alert fatigue reduction, minimal click paths.', proficiency:'Advanced' },
+  { id:'s13', phase:'design',       name:'DICOM Integration Design',         domain:'Radiology / PACS',           desc:'Design DICOM worklist, image retrieval, and WADO-RS API integrations for imaging workflows.',                    proficiency:'Advanced' },
+  { id:'s14', phase:'design',       name:'Medical Device Software Architecture',domain:'Medical Devices & IoT',  desc:'Design IEC 62304 compliant software architecture with safety classifications and traceability matrix.',          proficiency:'Expert' },
+  // Development
+  { id:'s15', phase:'development',  name:'FHIR API Development',             domain:'EHR / EMR Systems',          desc:'Build RESTful FHIR R4 servers and clients using HAPI FHIR, .NET FHIR SDK, or equivalent.',                       proficiency:'Advanced' },
+  { id:'s16', phase:'development',  name:'PHI Encryption & Key Management',  domain:'General Healthcare IT',      desc:'Implement AES-256 at-rest encryption, TLS 1.3 in-transit, FIPS 140-2 KMS integration.',                        proficiency:'Advanced' },
+  { id:'s17', phase:'development',  name:'HL7 v2 Interface Engine',          domain:'EHR / EMR Systems',          desc:'Build or configure HL7 v2 message parsers, transformation pipelines (Mirth Connect / Azure Health APIs).',      proficiency:'Intermediate' },
+  { id:'s18', phase:'development',  name:'Telehealth SDK Integration',       domain:'Telehealth',                 desc:'Integrate WebRTC-based video SDKs (Twilio, Daily, Zoom Healthcare) with HIPAA BAA compliance.',                 proficiency:'Intermediate' },
+  { id:'s19', phase:'development',  name:'Healthcare IoT Device Integration',domain:'Medical Devices & IoT',      desc:'Build BLE / MQTT / HL7 device data pipelines with edge preprocessing and clinical alerting.',                  proficiency:'Advanced' },
+  { id:'s20', phase:'development',  name:'Clinical Decision Support Rules',  domain:'Clinical Decision Support',  desc:'Implement CDS Hooks, SMART on FHIR apps, and CQL-based clinical rules engines.',                               proficiency:'Expert' },
+  // Testing
+  { id:'s21', phase:'testing',      name:'HIPAA Security Risk Assessment',   domain:'General Healthcare IT',      desc:'Conduct formal risk analysis per HIPAA Security Rule §164.308, produce risk register and remediation plan.',     proficiency:'Advanced' },
+  { id:'s22', phase:'testing',      name:'Clinical Scenario Testing',        domain:'General Healthcare IT',      desc:'Design test cases from real clinical workflows; validate against clinical acceptance criteria with end users.',   proficiency:'Intermediate' },
+  { id:'s23', phase:'testing',      name:'IEC 62304 Software Validation',    domain:'Medical Devices & IoT',      desc:'Execute IQ/OQ/PQ validation protocols, maintain traceability to design inputs for FDA submission.',              proficiency:'Expert' },
+  { id:'s24', phase:'testing',      name:'Interoperability Testing (FHIR)',  domain:'EHR / EMR Systems',          desc:'Run Touchstone / Inferno test suites against FHIR server, validate ONC certification test scripts.',           proficiency:'Advanced' },
+  { id:'s25', phase:'testing',      name:'Penetration Testing (Healthcare)', domain:'General Healthcare IT',      desc:'Execute healthcare-context pen tests: PHI exfiltration paths, privilege escalation in multi-tenant EHR systems.', proficiency:'Expert' },
+  // Deployment
+  { id:'s26', phase:'deployment',   name:'HIPAA-Compliant Cloud Deployment', domain:'General Healthcare IT',      desc:'Deploy to HIPAA BAA-covered cloud regions (AWS GovCloud, Azure Healthcare APIs) with compliant logging.',        proficiency:'Advanced' },
+  { id:'s27', phase:'deployment',   name:'Zero-Downtime Clinical Go-Live',   domain:'General Healthcare IT',      desc:'Plan maintenance windows aligned with clinical staffing, execute blue-green or canary deployments with rollback.', proficiency:'Advanced' },
+  { id:'s28', phase:'deployment',   name:'EHR Production Integration',       domain:'EHR / EMR Systems',          desc:'Coordinate with Epic/Cerner/Oracle Health integration teams for interface activation and credential provisioning.', proficiency:'Intermediate' },
+  // Maintenance
+  { id:'s29', phase:'maintenance',  name:'Healthcare Incident Response',     domain:'General Healthcare IT',      desc:'Execute HIPAA Breach Notification procedures: 60-day OCR filing, patient notification, business associate management.', proficiency:'Advanced' },
+  { id:'s30', phase:'maintenance',  name:'Clinical Change Management',       domain:'General Healthcare IT',      desc:'Manage software updates in live clinical environments with formulary-style change control and downtime procedures.', proficiency:'Intermediate' },
+  { id:'s31', phase:'maintenance',  name:'Regulatory Audit Support',        domain:'General Healthcare IT',      desc:'Produce audit trails, access logs, and documentation packages for OCR, CMS, or Joint Commission audits.',         proficiency:'Advanced' },
+];
+
+// ─── Storage helpers ──────────────────────────────────────────────────────────
+
+const load = (key, fallback) => {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+  catch { return fallback; }
+};
+const save = (key, val) => localStorage.setItem(key, JSON.stringify(val));
+
+// ─── Utility ──────────────────────────────────────────────────────────────────
+
+const phaseOf = id => SDLC_PHASES.find(p => p.id === id) || SDLC_PHASES[0];
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+function PhaseBadge({ phaseId, small }) {
+  const p = phaseOf(phaseId);
+  return (
+    <span className={`badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${p.color} ${small ? 'text-xs' : ''}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${p.dot}`}></span>
+      {p.label}
+    </span>
+  );
+}
+
+function CoverageRing({ pct, size = 64 }) {
+  const r = (size - 8) / 2;
+  const circ = 2 * Math.PI * r;
+  const stroke = circ * (1 - pct / 100);
+  const color = pct >= 80 ? '#22c55e' : pct >= 50 ? '#f59e0b' : '#ef4444';
+  return (
+    <svg width={size} height={size} style={{ transform:'rotate(-90deg)' }}>
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#e2e8f0" strokeWidth="6"/>
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth="6"
+        strokeDasharray={circ} strokeDashoffset={stroke} strokeLinecap="round"/>
+      <text x="50%" y="50%" textAnchor="middle" dy="0.35em" fontSize={size/4}
+        fill={color} fontWeight="700" style={{ transform:'rotate(90deg)', transformOrigin:'center' }}>
+        {pct}%
+      </text>
+    </svg>
+  );
+}
+
+// ─── Modal ────────────────────────────────────────────────────────────────────
+
+function Modal({ title, onClose, children }) {
+  return (
+    <div className="modal-overlay fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+          <h2 className="font-semibold text-gray-900 text-lg">{title}</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
+        </div>
+        <div className="px-6 py-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Views ────────────────────────────────────────────────────────────────────
+
+function Dashboard({ skills, projects }) {
+  const totalProjects = projects.length;
+  const totalSkills = skills.length;
+  const coverages = projects.map(p => {
+    const req = p.requiredSkills || [];
+    const cov = (p.coveredSkills || []).filter(id => req.includes(id));
+    return req.length ? Math.round(cov.length / req.length * 100) : 0;
+  });
+  const avgCoverage = coverages.length ? Math.round(coverages.reduce((a,b)=>a+b,0)/coverages.length) : 0;
+
+  const phaseSkillCount = SDLC_PHASES.map(ph => ({
+    ...ph,
+    count: skills.filter(s => s.phase === ph.id).length,
+  }));
+
+  const recentProjects = [...projects].reverse().slice(0, 3);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <p className="text-gray-500 text-sm mt-1">Overview of your healthcare SDLC skill coverage</p>
+      </div>
+
+      {/* Stat cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {[
+          { label:'Total Projects',    value: totalProjects, sub:'active healthcare projects', icon:'🏥', color:'bg-blue-50 border-blue-100' },
+          { label:'Skills Library',    value: totalSkills,   sub:'skills across all phases',   icon:'🧠', color:'bg-purple-50 border-purple-100' },
+          { label:'Avg. Coverage',     value: avgCoverage+'%', sub:'across all projects',       icon:'📊', color:'bg-green-50 border-green-100' },
+        ].map(c => (
+          <div key={c.label} className={`card rounded-xl border p-5 ${c.color}`}>
+            <div className="text-2xl mb-2">{c.icon}</div>
+            <div className="text-3xl font-bold text-gray-900">{c.value}</div>
+            <div className="text-sm font-medium text-gray-700 mt-0.5">{c.label}</div>
+            <div className="text-xs text-gray-400 mt-0.5">{c.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Skills by phase */}
+        <div className="card bg-white rounded-xl border border-gray-100 p-5">
+          <h2 className="font-semibold text-gray-800 mb-4">Skills by SDLC Phase</h2>
+          <div className="space-y-3">
+            {phaseSkillCount.map(ph => (
+              <div key={ph.id} className="flex items-center gap-3">
+                <span className={`badge px-2 py-0.5 rounded-full text-xs ${ph.color} w-44 text-center`}>{ph.label}</span>
+                <div className="flex-1 bg-gray-100 rounded-full h-2 overflow-hidden">
+                  <div className={`progress-bar h-2 rounded-full ${ph.dot}`}
+                    style={{ width: `${totalSkills ? (ph.count/totalSkills*100) : 0}%` }}></div>
+                </div>
+                <span className="text-xs font-semibold text-gray-600 w-5 text-right">{ph.count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Recent projects */}
+        <div className="card bg-white rounded-xl border border-gray-100 p-5">
+          <h2 className="font-semibold text-gray-800 mb-4">Recent Projects</h2>
+          {recentProjects.length === 0 ? (
+            <div className="text-center py-8 text-gray-400">
+              <div className="text-3xl mb-2">📋</div>
+              <p className="text-sm">No projects yet. Create one in the Projects tab.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {recentProjects.map(p => {
+                const req = p.requiredSkills || [];
+                const cov = (p.coveredSkills || []).filter(id => req.includes(id));
+                const pct = req.length ? Math.round(cov.length / req.length * 100) : 0;
+                return (
+                  <div key={p.id} className="flex items-center gap-4">
+                    <CoverageRing pct={pct} size={52} />
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium text-gray-800 truncate">{p.name}</div>
+                      <div className="text-xs text-gray-400 mt-0.5">{p.domain}</div>
+                      <div className="text-xs text-gray-400">{cov.length}/{req.length} skills covered</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Skills Library ──────────────────────────────────────────────────────────
+
+function SkillsLibrary({ skills, setSkills }) {
+  const [filterPhase, setFilterPhase] = useState('');
+  const [filterDomain, setFilterDomain] = useState('');
+  const [search, setSearch] = useState('');
+  const [showAdd, setShowAdd] = useState(false);
+  const [editSkill, setEditSkill] = useState(null);
+
+  const filtered = useMemo(() => skills.filter(s => {
+    if (filterPhase && s.phase !== filterPhase) return false;
+    if (filterDomain && s.domain !== filterDomain) return false;
+    if (search && !s.name.toLowerCase().includes(search.toLowerCase()) &&
+        !s.desc.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  }), [skills, filterPhase, filterDomain, search]);
+
+  const saveSkill = (data) => {
+    if (data.id) {
+      setSkills(prev => prev.map(s => s.id === data.id ? data : s));
+    } else {
+      setSkills(prev => [...prev, { ...data, id: 's' + uid() }]);
+    }
+    setShowAdd(false);
+    setEditSkill(null);
+  };
+
+  const deleteSkill = (id) => {
+    if (confirm('Delete this skill?')) setSkills(prev => prev.filter(s => s.id !== id));
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Skills Library</h1>
+          <p className="text-gray-500 text-sm mt-1">{skills.length} healthcare SDLC skills</p>
+        </div>
+        <button onClick={() => setShowAdd(true)}
+          className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2">
+          <span className="text-lg leading-none">+</span> Add Skill
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-3">
+        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search skills…"
+          className="border border-gray-200 rounded-lg px-3 py-2 text-sm flex-1 min-w-48 bg-white" />
+        <select value={filterPhase} onChange={e=>setFilterPhase(e.target.value)}
+          className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="">All Phases</option>
+          {SDLC_PHASES.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
+        <select value={filterDomain} onChange={e=>setFilterDomain(e.target.value)}
+          className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="">All Domains</option>
+          {HC_DOMAINS.map(d => <option key={d} value={d}>{d}</option>)}
+        </select>
+      </div>
+
+      {/* Skills grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {filtered.map(s => (
+          <div key={s.id} className="card bg-white rounded-xl border border-gray-100 p-4 hover:border-blue-200 transition-colors">
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <h3 className="font-semibold text-gray-900 text-sm leading-tight flex-1">{s.name}</h3>
+              <div className="flex gap-1 shrink-0">
+                <button onClick={()=>setEditSkill(s)} className="text-gray-300 hover:text-blue-500 text-sm p-1">✏️</button>
+                <button onClick={()=>deleteSkill(s.id)} className="text-gray-300 hover:text-red-500 text-sm p-1">🗑️</button>
+              </div>
+            </div>
+            <p className="text-xs text-gray-500 mb-3 leading-relaxed line-clamp-2">{s.desc}</p>
+            <div className="flex flex-wrap gap-1.5 items-center">
+              <PhaseBadge phaseId={s.phase} small />
+              <span className="badge bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full text-xs">{s.domain}</span>
+              <span className={`badge px-2 py-0.5 rounded-full text-xs ml-auto ${
+                s.proficiency==='Expert' ? 'bg-red-100 text-red-700' :
+                s.proficiency==='Advanced' ? 'bg-orange-100 text-orange-700' :
+                s.proficiency==='Intermediate' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'
+              }`}>{s.proficiency}</span>
+            </div>
+          </div>
+        ))}
+        {filtered.length === 0 && (
+          <div className="col-span-2 text-center py-16 text-gray-400">
+            <div className="text-4xl mb-3">🔍</div>
+            <p>No skills match your filters.</p>
+          </div>
+        )}
+      </div>
+
+      {(showAdd || editSkill) && (
+        <SkillModal
+          skill={editSkill}
+          onSave={saveSkill}
+          onClose={() => { setShowAdd(false); setEditSkill(null); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function SkillModal({ skill, onSave, onClose }) {
+  const [form, setForm] = useState(skill || { name:'', phase:'planning', domain: HC_DOMAINS[0], desc:'', proficiency:'Intermediate' });
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const submit = e => { e.preventDefault(); if (form.name.trim()) onSave(form); };
+  return (
+    <Modal title={skill ? 'Edit Skill' : 'Add Skill'} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Skill Name *</label>
+          <input required value={form.name} onChange={e=>set('name',e.target.value)}
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" placeholder="e.g. FHIR R4 API Design" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">SDLC Phase</label>
+            <select value={form.phase} onChange={e=>set('phase',e.target.value)}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+              {SDLC_PHASES.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Proficiency</label>
+            <select value={form.proficiency} onChange={e=>set('proficiency',e.target.value)}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+              {PROFICIENCY_LEVELS.map(l => <option key={l}>{l}</option>)}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Healthcare Domain</label>
+          <select value={form.domain} onChange={e=>set('domain',e.target.value)}
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            {HC_DOMAINS.map(d => <option key={d}>{d}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+          <textarea value={form.desc} onChange={e=>set('desc',e.target.value)} rows={3}
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm resize-none"
+            placeholder="What does this skill cover in a healthcare project context?" />
+        </div>
+        <div className="flex justify-end gap-3 pt-2">
+          <button type="button" onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700 px-4 py-2">Cancel</button>
+          <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded-lg">
+            {skill ? 'Save Changes' : 'Add Skill'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ─── Projects ────────────────────────────────────────────────────────────────
+
+function Projects({ projects, setProjects, skills }) {
+  const [showAdd, setShowAdd] = useState(false);
+  const [selected, setSelected] = useState(null);
+
+  const deleteProject = (id) => {
+    if (confirm('Delete this project?')) {
+      setProjects(prev => prev.filter(p => p.id !== id));
+      if (selected?.id === id) setSelected(null);
+    }
+  };
+
+  const updateProject = (updated) => {
+    setProjects(prev => prev.map(p => p.id === updated.id ? updated : p));
+    setSelected(updated);
+  };
+
+  if (selected) {
+    return (
+      <ProjectDetail
+        project={selected}
+        skills={skills}
+        onUpdate={updateProject}
+        onBack={() => setSelected(null)}
+        onDelete={() => deleteProject(selected.id)}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Projects</h1>
+          <p className="text-gray-500 text-sm mt-1">Plan skills for your healthcare software projects</p>
+        </div>
+        <button onClick={() => setShowAdd(true)}
+          className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2">
+          <span className="text-lg leading-none">+</span> New Project
+        </button>
+      </div>
+
+      {projects.length === 0 ? (
+        <div className="card bg-white rounded-xl border border-dashed border-gray-200 p-16 text-center text-gray-400">
+          <div className="text-5xl mb-4">🏗️</div>
+          <p className="font-medium text-gray-600">No projects yet</p>
+          <p className="text-sm mt-1">Create a project and plan the SDLC skills it needs.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {projects.map(p => {
+            const req = p.requiredSkills || [];
+            const cov = (p.coveredSkills || []).filter(id => req.includes(id));
+            const pct = req.length ? Math.round(cov.length / req.length * 100) : 0;
+            const gaps = req.length - cov.length;
+            return (
+              <div key={p.id}
+                className="card bg-white rounded-xl border border-gray-100 p-5 hover:border-blue-200 cursor-pointer transition-colors group"
+                onClick={() => setSelected(p)}>
+                <div className="flex items-start justify-between mb-3">
+                  <div className="flex-1 min-w-0 mr-3">
+                    <h3 className="font-semibold text-gray-900 truncate">{p.name}</h3>
+                    <p className="text-xs text-gray-400 mt-0.5">{p.domain}</p>
+                  </div>
+                  <CoverageRing pct={pct} size={52} />
+                </div>
+                {p.desc && <p className="text-xs text-gray-500 mb-3 line-clamp-2">{p.desc}</p>}
+                <div className="flex items-center gap-2 text-xs text-gray-500">
+                  <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-medium">{req.length} skills required</span>
+                  {gaps > 0
+                    ? <span className="bg-red-50 text-red-700 px-2 py-0.5 rounded-full font-medium">{gaps} gaps</span>
+                    : req.length > 0 && <span className="bg-green-50 text-green-700 px-2 py-0.5 rounded-full font-medium">✓ Fully covered</span>
+                  }
+                </div>
+                <button onClick={e=>{e.stopPropagation();deleteProject(p.id)}}
+                  className="mt-3 text-xs text-gray-300 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                  Delete project
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {showAdd && (
+        <ProjectModal
+          onSave={data => { setProjects(prev => [...prev, { ...data, id:'p'+uid(), requiredSkills:[], coveredSkills:[] }]); setShowAdd(false); }}
+          onClose={() => setShowAdd(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function ProjectModal({ onSave, onClose }) {
+  const [form, setForm] = useState({ name:'', domain: HC_DOMAINS[0], desc:'' });
+  const set = (k,v) => setForm(f=>({...f,[k]:v}));
+  const submit = e => { e.preventDefault(); if (form.name.trim()) onSave(form); };
+  return (
+    <Modal title="New Project" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Project Name *</label>
+          <input required value={form.name} onChange={e=>set('name',e.target.value)}
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" placeholder="e.g. Patient Portal v2.0" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Healthcare Domain</label>
+          <select value={form.domain} onChange={e=>set('domain',e.target.value)}
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            {HC_DOMAINS.map(d => <option key={d}>{d}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+          <textarea value={form.desc} onChange={e=>set('desc',e.target.value)} rows={3}
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm resize-none"
+            placeholder="Briefly describe the project goals and scope…" />
+        </div>
+        <div className="flex justify-end gap-3 pt-2">
+          <button type="button" onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700 px-4 py-2">Cancel</button>
+          <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2 rounded-lg">Create Project</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ProjectDetail({ project, skills, onUpdate, onBack, onDelete }) {
+  const [tab, setTab] = useState('required');
+
+  const toggleRequired = (skillId) => {
+    const req = project.requiredSkills || [];
+    const cov = project.coveredSkills || [];
+    const newReq = req.includes(skillId) ? req.filter(id=>id!==skillId) : [...req, skillId];
+    const newCov = cov.filter(id => newReq.includes(id));
+    onUpdate({ ...project, requiredSkills: newReq, coveredSkills: newCov });
+  };
+
+  const toggleCovered = (skillId) => {
+    const cov = project.coveredSkills || [];
+    const newCov = cov.includes(skillId) ? cov.filter(id=>id!==skillId) : [...cov, skillId];
+    onUpdate({ ...project, coveredSkills: newCov });
+  };
+
+  const req = project.requiredSkills || [];
+  const cov = (project.coveredSkills || []).filter(id => req.includes(id));
+  const pct = req.length ? Math.round(cov.length / req.length * 100) : 0;
+
+  const requiredSkillObjects = req.map(id => skills.find(s => s.id === id)).filter(Boolean);
+  const gaps = requiredSkillObjects.filter(s => !cov.includes(s.id));
+
+  const byPhase = SDLC_PHASES.map(ph => ({
+    ...ph,
+    required: requiredSkillObjects.filter(s => s.phase === ph.id),
+    covered: requiredSkillObjects.filter(s => s.phase === ph.id && cov.includes(s.id)),
+  })).filter(ph => tab === 'required' ? true : ph.required.length > 0);
+
+  return (
+    <div className="space-y-5">
+      <button onClick={onBack} className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1">
+        ← Back to Projects
+      </button>
+
+      <div className="card bg-white rounded-xl border border-gray-100 p-5">
+        <div className="flex items-start gap-5">
+          <CoverageRing pct={pct} size={72} />
+          <div className="flex-1 min-w-0">
+            <h1 className="text-xl font-bold text-gray-900">{project.name}</h1>
+            <p className="text-sm text-gray-400 mt-0.5">{project.domain}</p>
+            {project.desc && <p className="text-sm text-gray-500 mt-2">{project.desc}</p>}
+            <div className="flex flex-wrap gap-2 mt-3">
+              <span className="bg-blue-50 text-blue-700 text-xs px-2.5 py-1 rounded-full font-medium">{req.length} required skills</span>
+              <span className="bg-green-50 text-green-700 text-xs px-2.5 py-1 rounded-full font-medium">{cov.length} covered</span>
+              {gaps.length > 0 && <span className="bg-red-50 text-red-700 text-xs px-2.5 py-1 rounded-full font-medium">{gaps.length} gaps</span>}
+            </div>
+          </div>
+          <button onClick={onDelete} className="text-xs text-gray-300 hover:text-red-400 shrink-0">Delete</button>
+        </div>
+      </div>
+
+      <div className="flex gap-1 border-b border-gray-100">
+        {[
+          { id:'required', label:'Assign & Track Skills' },
+          { id:'library',  label:'Browse Library' },
+        ].map(t => (
+          <button key={t.id} onClick={()=>setTab(t.id)}
+            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              tab===t.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}>{t.label}</button>
+        ))}
+      </div>
+
+      {tab === 'required' && (
+        <div className="space-y-4">
+          {req.length === 0 ? (
+            <div className="text-center py-12 text-gray-400">
+              <div className="text-4xl mb-3">📋</div>
+              <p className="text-sm">No skills assigned yet. Go to "Browse Library" to add required skills.</p>
+            </div>
+          ) : (
+            SDLC_PHASES.filter(ph => requiredSkillObjects.some(s=>s.phase===ph.id)).map(ph => {
+              const phSkills = requiredSkillObjects.filter(s => s.phase === ph.id);
+              const phCov = phSkills.filter(s => cov.includes(s.id));
+              return (
+                <div key={ph.id} className="card bg-white rounded-xl border border-gray-100 p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <PhaseBadge phaseId={ph.id} />
+                    <span className="text-xs text-gray-400">{phCov.length}/{phSkills.length} covered</span>
+                  </div>
+                  <div className="space-y-2">
+                    {phSkills.map(s => {
+                      const isCovered = cov.includes(s.id);
+                      return (
+                        <div key={s.id} className={`flex items-start gap-3 p-3 rounded-lg transition-colors ${
+                          isCovered ? 'bg-green-50 border border-green-100' : 'bg-gray-50 border border-gray-100'
+                        }`}>
+                          <input type="checkbox" checked={isCovered} onChange={()=>toggleCovered(s.id)}
+                            className="mt-0.5 accent-green-600 w-4 h-4 shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium text-gray-800">{s.name}</div>
+                            <div className="text-xs text-gray-400 mt-0.5">{s.domain} · {s.proficiency}</div>
+                          </div>
+                          <button onClick={()=>toggleRequired(s.id)} title="Remove from project"
+                            className="text-gray-300 hover:text-red-400 text-sm p-0.5">✕</button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {tab === 'library' && (
+        <div className="space-y-4">
+          <p className="text-sm text-gray-500">Click a skill to toggle it as required for this project.</p>
+          {SDLC_PHASES.map(ph => {
+            const phSkills = skills.filter(s => s.phase === ph.id);
+            if (!phSkills.length) return null;
+            return (
+              <div key={ph.id} className="card bg-white rounded-xl border border-gray-100 p-4">
+                <PhaseBadge phaseId={ph.id} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+                  {phSkills.map(s => {
+                    const isReq = req.includes(s.id);
+                    return (
+                      <button key={s.id} onClick={()=>toggleRequired(s.id)}
+                        className={`skill-chip text-left p-3 rounded-lg border text-sm transition-colors ${
+                          isReq
+                            ? 'border-blue-300 bg-blue-50 text-blue-800'
+                            : 'border-gray-100 bg-gray-50 text-gray-700 hover:border-blue-200 hover:bg-blue-50/50'
+                        }`}>
+                        <div className="flex items-start gap-2">
+                          <span className="mt-0.5 shrink-0">{isReq ? '✅' : '○'}</span>
+                          <div>
+                            <div className="font-medium text-xs leading-tight">{s.name}</div>
+                            <div className="text-xs text-gray-400 mt-0.5">{s.proficiency}</div>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Gap Analysis ─────────────────────────────────────────────────────────────
+
+function GapAnalysis({ projects, skills }) {
+  const [selectedProject, setSelectedProject] = useState(projects[0]?.id || '');
+
+  const project = projects.find(p => p.id === selectedProject);
+  const req = project?.requiredSkills || [];
+  const cov = (project?.coveredSkills || []).filter(id => req.includes(id));
+  const gaps = req.filter(id => !cov.includes(id)).map(id => skills.find(s=>s.id===id)).filter(Boolean);
+
+  const phaseGaps = SDLC_PHASES.map(ph => ({
+    ...ph,
+    total: req.filter(id => { const s=skills.find(s2=>s2.id===id); return s?.phase===ph.id; }).length,
+    covered: cov.filter(id => { const s=skills.find(s2=>s2.id===id); return s?.phase===ph.id; }).length,
+  })).filter(ph => ph.total > 0);
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Gap Analysis</h1>
+        <p className="text-gray-500 text-sm mt-1">Identify skill gaps across your healthcare SDLC projects</p>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-2">Select Project</label>
+        <select value={selectedProject} onChange={e=>setSelectedProject(e.target.value)}
+          className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white w-full max-w-sm">
+          <option value="">— choose a project —</option>
+          {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </div>
+
+      {!project && (
+        <div className="text-center py-16 text-gray-400">
+          <div className="text-4xl mb-3">📈</div>
+          <p>Select a project to see its gap analysis.</p>
+        </div>
+      )}
+
+      {project && req.length === 0 && (
+        <div className="text-center py-16 text-gray-400">
+          <div className="text-4xl mb-3">📋</div>
+          <p>No skills assigned to this project yet.</p>
+        </div>
+      )}
+
+      {project && req.length > 0 && (
+        <div className="space-y-5">
+          {/* Phase coverage breakdown */}
+          <div className="card bg-white rounded-xl border border-gray-100 p-5">
+            <h2 className="font-semibold text-gray-800 mb-4">Coverage by Phase</h2>
+            <div className="space-y-4">
+              {phaseGaps.map(ph => {
+                const pct = Math.round(ph.covered / ph.total * 100);
+                return (
+                  <div key={ph.id}>
+                    <div className="flex justify-between items-center mb-1">
+                      <PhaseBadge phaseId={ph.id} small />
+                      <span className="text-xs text-gray-500">{ph.covered}/{ph.total}</span>
+                    </div>
+                    <div className="bg-gray-100 rounded-full h-3 overflow-hidden">
+                      <div className={`progress-bar h-3 rounded-full ${
+                        pct>=80 ? 'bg-green-500' : pct>=50 ? 'bg-yellow-400' : 'bg-red-400'
+                      }`} style={{ width: `${pct}%` }}></div>
+                    </div>
+                    <div className="text-right text-xs text-gray-400 mt-0.5">{pct}%</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Gap list */}
+          {gaps.length > 0 ? (
+            <div className="card bg-white rounded-xl border border-red-100 p-5">
+              <h2 className="font-semibold text-gray-800 mb-1">Skill Gaps <span className="text-red-500">({gaps.length})</span></h2>
+              <p className="text-xs text-gray-400 mb-4">Required skills not yet marked as covered</p>
+              <div className="space-y-2">
+                {gaps.map(s => (
+                  <div key={s.id} className="flex items-start gap-3 p-3 rounded-lg bg-red-50 border border-red-100">
+                    <span className="text-red-400 mt-0.5">⚠️</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-gray-800">{s.name}</div>
+                      <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{s.desc}</p>
+                    </div>
+                    <div className="shrink-0 flex flex-col items-end gap-1">
+                      <PhaseBadge phaseId={s.phase} small />
+                      <span className={`badge text-xs px-2 py-0.5 rounded-full ${
+                        s.proficiency==='Expert' ? 'bg-red-100 text-red-700' :
+                        s.proficiency==='Advanced' ? 'bg-orange-100 text-orange-700' :
+                        'bg-blue-100 text-blue-700'
+                      }`}>{s.proficiency}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="card bg-green-50 rounded-xl border border-green-200 p-8 text-center">
+              <div className="text-4xl mb-3">🎉</div>
+              <p className="font-semibold text-green-800">All skills covered!</p>
+              <p className="text-sm text-green-600 mt-1">This project has full skill coverage.</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── App Shell ────────────────────────────────────────────────────────────────
+
+const NAV = [
+  { id:'dashboard',  label:'Dashboard',      icon:'⊞' },
+  { id:'skills',     label:'Skills Library', icon:'🧠' },
+  { id:'projects',   label:'Projects',       icon:'🏗️' },
+  { id:'gaps',       label:'Gap Analysis',   icon:'📊' },
+];
+
+export default function App() {
+  const [view, setView] = useState('dashboard');
+  const [skills,   setSkillsRaw]   = useState(() => load('hc_skills',   DEFAULT_SKILLS));
+  const [projects, setProjectsRaw] = useState(() => load('hc_projects', []));
+
+  const setSkills = (val) => {
+    const next = typeof val === 'function' ? val(skills) : val;
+    save('hc_skills', next); setSkillsRaw(next);
+  };
+  const setProjects = (val) => {
+    const next = typeof val === 'function' ? val(projects) : val;
+    save('hc_projects', next); setProjectsRaw(next);
+  };
+
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-gray-50">
+      {/* Mobile overlay */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 bg-black/40 z-30 lg:hidden" onClick={()=>setSidebarOpen(false)} />
+      )}
+
+      {/* Sidebar */}
+      <aside className={`fixed lg:static inset-y-0 left-0 w-64 bg-blue-900 flex flex-col z-40 transition-transform duration-200 ${
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+      }`}>
+        <div className="p-5 border-b border-blue-800">
+          <div className="flex items-center gap-2.5">
+            <span className="text-2xl">🏥</span>
+            <div>
+              <div className="font-bold text-white text-sm leading-tight">Healthcare SDLC</div>
+              <div className="text-blue-300 text-xs">Skills Planner</div>
+            </div>
+          </div>
+        </div>
+        <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
+          {NAV.map(n => (
+            <button key={n.id}
+              onClick={() => { setView(n.id); setSidebarOpen(false); }}
+              className={`sidebar-link w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium text-left transition-colors ${
+                view===n.id ? 'active text-white' : 'text-blue-200 hover:text-white'
+              }`}>
+              <span className="text-base">{n.icon}</span>
+              {n.label}
+            </button>
+          ))}
+        </nav>
+        <div className="p-4 border-t border-blue-800 text-xs text-blue-400">
+          {skills.length} skills · {projects.length} projects
+        </div>
+      </aside>
+
+      {/* Main */}
+      <div className="flex-1 flex flex-col overflow-hidden">
+        {/* Top bar (mobile) */}
+        <header className="lg:hidden bg-white border-b border-gray-100 px-4 py-3 flex items-center gap-3">
+          <button onClick={()=>setSidebarOpen(true)} className="text-gray-500 text-xl">☰</button>
+          <span className="font-semibold text-gray-900 text-sm">{NAV.find(n=>n.id===view)?.label}</span>
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-6 lg:p-8">
+          <div className="max-w-4xl mx-auto">
+            {view === 'dashboard' && <Dashboard skills={skills} projects={projects} />}
+            {view === 'skills'    && <SkillsLibrary skills={skills} setSkills={setSkills} />}
+            {view === 'projects'  && <Projects projects={projects} setProjects={setProjects} skills={skills} />}
+            {view === 'gaps'      && <GapAnalysis projects={projects} skills={skills} />}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
